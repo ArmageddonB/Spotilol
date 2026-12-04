@@ -179,10 +179,22 @@ object MediaUpdater {
                     if(!window.spotAuthToken){ if(window.__splNoTokLog !== key){ window.__splNoTokLog = key; window.splLog('no auth token yet'); } return; }
                     if(window.__splApiFailKey !== key){ window.__splApiFailKey = key; window.__splApiFailN = 0; window.__splApiFailAt = 0; }
                     var n = window.__splApiFailN;
-                    if(n >= 14 || Date.now() - window.__splApiFailAt < 1200) return;
+                    if(n >= 3 || Date.now() - window.__splApiFailAt < 4000) return;
+                    /* Global back-off after Spotify said "too many requests" (HTTP 429). */
+                    if(Date.now() < (window.__splApiBlockUntil || 0)) return;
+                    /* Never more than one lookup every 3 seconds overall. */
+                    if(Date.now() - (window.__splApiLastAt || 0) < 3000) return;
+                    window.__splApiLastAt = Date.now();
 
                     var t = window.splNowTrackId();
-                    var stage = (t && t.kind === 'track') ? n : n + 2;
+                    if(!t){
+                        var pid = null;
+                        try{ pid = (typeof window.splPlayingTrackId === 'function') ? window.splPlayingTrackId() : null; }catch(e){}
+                        pid = pid || window.__curTrackId || null;
+                        if(pid && String(pid).length === 22) t = { id: String(pid), kind: 'track' };
+                    }
+                    /* Internal metadata first (twice), public lookup last; currently-playing only without any id. */
+                    var stage = (t && t.kind === 'track') ? (n < 2 ? 0 : 1) : (t ? 1 : 2);
                     var url, mode;
                     if(stage === 0 && window.splB62Hex(t.id)){
                         mode = 'internal'; url = 'https://spclient.wg.spotify.com/metadata/4/track/' + window.splB62Hex(t.id) + '?market=from_token';
@@ -217,6 +229,7 @@ object MediaUpdater {
                                 if(!names.length && it.show && it.show.publisher) names.push(it.show.publisher);
                             }
                             window.__splApiNow = { key: key, artist: names.join(', '), album: album, cover: cover };
+                            window.__splApi429 = 0;
                             window.splLog(mode + ' ok: ' + key + ' / ' + names.join(', ') + ' / ' + album);
                             window.lastState = null;
                             if(typeof window.updMedia === 'function'){ try{ window.updMedia(); }catch(e){} }
@@ -224,6 +237,12 @@ object MediaUpdater {
                         .catch(function(err){
                             window.splLog(mode + ' failed for "' + key + '": ' + (err && err.message ? err.message : err));
                             window.__splApiFailN = (window.__splApiFailN || 0) + 1; window.__splApiFailAt = Date.now();
+                            if(err && /HTTP 429/.test(String(err.message || ''))){
+                                window.__splApi429 = Math.min((window.__splApi429 || 0) + 1, 5);
+                                var wait = 60000 * Math.pow(2, window.__splApi429 - 1);
+                                window.__splApiBlockUntil = Date.now() + wait;
+                                window.splLog('rate limited, pausing lookups for ' + Math.round(wait / 1000) + ' s');
+                            }
                         })
                         .then(function(){ window.__splApiBusy = false; });
                 }catch(e){ window.__splApiBusy = false; window.splLog('lookup error: ' + e); }
@@ -245,7 +264,7 @@ object MediaUpdater {
                 if(!np.artist) np.artist = (m && m.artist) || (api && api.artist) || '';
                 if(!np.album) np.album = (m && m.album) || (api && api.album) || '';
                 if(!np.cover) np.cover = (m && m.cover) || (api && api.cover) || null;
-                if(!np.artist || !np.album || !np.cover) window.splApiNowFetch(key);
+                if(!np.artist || !np.cover) window.splApiNowFetch(key);
                 if(window.__splDiagKey !== key){
                     window.__splDiagKey = key;
                     try{
@@ -278,7 +297,7 @@ object MediaUpdater {
                     || (curOk ? window.__curTrackCover : null)
                     || (api && api.cover)
                     || null;
-                if(track && (!coverOut || !album)) window.splApiNowFetch();
+                if(track && !coverOut) window.splApiNowFetch();
 
                 var restart = (typeof position === 'number' && typeof lastPos === 'number' && position < lastPos - 2000);
                 lastPos = position;
