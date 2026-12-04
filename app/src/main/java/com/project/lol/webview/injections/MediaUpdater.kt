@@ -260,6 +260,13 @@ object MediaUpdater {
                 var id = (typeof window.splPlayingTrackId === 'function') ? window.splPlayingTrackId() : null;
                 var m = (id && window.__splTrackMeta && window.__splTrackMeta[id]) || null;
                 if(m && !(m.name && String(m.name).trim().toLowerCase() === tl)) m = null;
+                if(!m && window.__splTrackMeta){
+                    /* The player downloads each track's data itself; find it by title when no id is on the page. */
+                    for(var mk in window.__splTrackMeta){
+                        var mv = window.__splTrackMeta[mk];
+                        if(mv && mv.name && String(mv.name).trim().toLowerCase() === tl) m = mv;
+                    }
+                }
                 var api = (window.__splApiNow && window.__splApiNow.key === key) ? window.__splApiNow : null;
                 if(!np.artist) np.artist = (m && m.artist) || (api && api.artist) || '';
                 if(!np.album) np.album = (m && m.album) || (api && api.album) || '';
