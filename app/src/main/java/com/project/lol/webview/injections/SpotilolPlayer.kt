@@ -773,6 +773,46 @@ object SpotilolPlayer {
                     window.addEventListener('resize',splClassicApply);
                     try{ new MutationObserver(splClassicApply).observe(pl,{attributes:true,attributeFilter:['class']}); }catch(e){}
                     splClassicApply();
+                    
+                    /* Swipe the player sideways: right = next song, left = previous song.
+                       Buttons, the seek bar and the volume bar are left out. */
+                    var splSw=null;
+                    function splSwCover(x,anim){
+                        var im=document.getElementById('spl-cover-img');
+                        if(!im) return;
+                        im.style.transition=anim?'transform .2s ease-out':'none';
+                        im.style.transform=x?('translateX('+x+'px)'):'';
+                    }
+                    pl.addEventListener('touchstart',function(e){
+                        if(e.touches.length!==1||splLpExcluded(e.target)||(e.target.closest&&e.target.closest('#spl-speed-sheet'))){ splSw=null; return; }
+                        var t=e.touches[0];
+                        splSw={sx:t.clientX,sy:t.clientY,t0:Date.now(),dx:0,dy:0,off:false};
+                    },{passive:true});
+                    pl.addEventListener('touchmove',function(e){
+                        if(!splSw) return;
+                        if(e.touches.length!==1){ splSw.off=true; return; }
+                        var t=e.touches[0];
+                        splSw.dx=t.clientX-splSw.sx; splSw.dy=t.clientY-splSw.sy;
+                        if(splLp&&splLp.active) splSw.off=true;
+                        if(!splSw.off&&Math.abs(splSw.dx)>12&&Math.abs(splSw.dx)>Math.abs(splSw.dy)*1.5){
+                            splSwCover(Math.max(-90,Math.min(90,splSw.dx*.5)),false);
+                        }
+                    },{passive:true});
+                    function splSwEnd(){
+                        var w=splSw; splSw=null;
+                        splSwCover(0,true);
+                        if(!w||w.off) return;
+                        if(Math.abs(w.dx)<60||Math.abs(w.dx)<Math.abs(w.dy)*1.5||Date.now()-w.t0>900) return;
+                        splSuppressClick=true; splLastDragEnd=Date.now();
+                        setTimeout(function(){ splSuppressClick=false; },400);
+                        try{ if(navigator.vibrate) navigator.vibrate(12); }catch(e){}
+                        try{
+                            if(w.dx>0){ if(typeof window.actSkipForward==='function') window.actSkipForward(); }
+                            else { if(typeof window.actSkipBack==='function') window.actSkipBack(); }
+                        }catch(e){}
+                    }
+                    pl.addEventListener('touchend',splSwEnd);
+                    pl.addEventListener('touchcancel',function(){ splSw=null; splSwCover(0,true); });
                     window.splUpdate=function(){ if(window.__splBusy) return;
                         var ci=document.getElementById('spl-cover-img');
                         var tk=document.getElementById('spl-track');
