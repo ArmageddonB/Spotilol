@@ -65,7 +65,7 @@ object SpotilolPlayer {
                 pl.innerHTML=''
                     +'<div class="spl-np-head">'
                     +'<button class="spl-btn" id="spl-collapse" aria-label="Collapse player"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M2.793 8.043a1 1 0 0 1 1.414 0L12 15.836l7.793-7.793a1 1 0 1 1 1.414 1.414L12 18.664 2.793 9.457a1 1 0 0 1 0-1.414z"/></svg></button>'
-                    +'<div class="spl-np-title">Now playing</div>'
+                    +'<div class="spl-np-title"><span id="spl-np-from">Now playing</span><span id="spl-np-ctx"></span></div>'
                     +'<span class="spl-np-spacer"></span>'
                     +'</div>'
                     +'<div class="spl-top">'
@@ -152,6 +152,24 @@ object SpotilolPlayer {
                         '#spotilolPlayerControls.spl-full .spl-np-head svg{width:24px;height:24px}',
                         '#spotilolPlayerControls.spl-full .spl-np-title{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#fff}',
                         '#spotilolPlayerControls.spl-full .spl-np-spacer{width:44px}',
+                        '#spotilolPlayerControls.spl-full.spl-classic .spl-np-title{display:flex;flex-direction:column;align-items:center;text-transform:none;letter-spacing:0;font-size:14px;line-height:1.3;max-width:calc(100vw - 120px);text-align:center}',
+                        '#spotilolPlayerControls.spl-full.spl-classic #spl-np-from{font-weight:700}',
+                        '#spotilolPlayerControls.spl-full.spl-classic #spl-np-ctx{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}',
+                        '#spotilolPlayerControls.spl-full.spl-classic #spl-np-ctx:empty{display:none}',
+                        '#spotilolPlayerControls.spl-full.spl-classic .spl-cover img{border-radius:2px!important;box-shadow:0 16px 48px rgba(0,0,0,.6)}',
+                        '#spotilolPlayerControls.spl-full.spl-classic .spl-info{flex:0 0 100%;text-align:center;min-width:0}',
+                        '#spotilolPlayerControls.spl-full.spl-classic .spl-track{font-size:26px!important;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+                        '#spotilolPlayerControls.spl-full.spl-classic .spl-artist{font-size:18px!important;color:rgba(255,255,255,.7);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+                        '#spotilolPlayerControls.spl-full.spl-classic .spl-avswitch{margin-left:auto;margin-right:auto}',
+                        '#spotilolPlayerControls.spl-full.spl-classic .spl-transport{justify-content:space-between;align-items:center;margin:10px -6px 0}',
+                        '#spotilolPlayerControls.spl-full.spl-classic .spl-transport .spl-liked-btn{margin:0;padding:8px;min-width:48px;min-height:48px;color:#fff}',
+                        '#spotilolPlayerControls.spl-full.spl-classic .spl-transport .spl-liked-btn.spl-active{color:var(--spl-accent,#1db954)}',
+                        '#spotilolPlayerControls.spl-full.spl-classic .spl-transport .spl-liked-btn svg{width:30px;height:30px}',
+                        '#spotilolPlayerControls.spl-full.spl-classic .spl-transport #spl-shuffle svg{width:28px;height:28px}',
+                        '#spotilolPlayerControls.spl-full.spl-classic .spl-transport .spl-btn:not(.spl-btn-sm):not(.spl-play) svg{width:38px;height:38px}',
+                        '#spotilolPlayerControls.spl-full.spl-classic .spl-transport .spl-play{min-width:80px;min-height:80px}',
+                        '#spotilolPlayerControls.spl-full.spl-classic .spl-transport .spl-play svg{width:30px;height:30px}',
+                        '#spotilolPlayerControls.spl-full.spl-classic .spl-row2{opacity:.85}',
                         '#spotilolPlayerControls.spl-full .spl-top{order:1;flex:1 1 auto;flex-wrap:wrap;align-content:center;row-gap:28px;column-gap:8px;margin:0!important;min-height:0}',
                         '#spotilolPlayerControls.spl-full .spl-cover{flex:0 0 100%;display:flex;justify-content:center}',
                         '#spotilolPlayerControls.spl-full .spl-cover img{width:max(140px,min(calc(100vw - 48px),calc(100vh - 400px)))!important;height:auto!important;aspect-ratio:1/1;border-radius:8px!important;box-shadow:0 12px 40px rgba(0,0,0,.55);-webkit-mask-image:none!important;mask-image:none!important}',
@@ -681,6 +699,80 @@ object SpotilolPlayer {
                     window.addEventListener('resize',splPosApply);
                     try{ new MutationObserver(splPosApply).observe(pl,{attributes:true,attributeFilter:['class']}); }catch(e){}
                     splPosApply();
+                    
+                    /* Classic full-screen layout (portrait): heart, prev, play, next, shuffle;
+                       centred title; "Playing from" header. Buttons are moved, not copied,
+                       so their handlers and state updates keep working. */
+                    var splClsNodes={};
+                    function splClsMark(id){
+                        var el=document.getElementById(id);
+                        if(!el||splClsNodes[id]) return el;
+                        var ph=document.createComment('spl-ph-'+id);
+                        el.parentNode.insertBefore(ph,el);
+                        splClsNodes[id]=ph;
+                        return el;
+                    }
+                    function splClsBack(id){
+                        var el=document.getElementById(id),ph=splClsNodes[id];
+                        if(el&&ph&&ph.parentNode&&el.previousSibling!==ph) ph.parentNode.insertBefore(el,ph.nextSibling);
+                    }
+                    function splClassicApply(){
+                        var want=pl.classList.contains('spl-full')&&window.innerHeight>=window.innerWidth;
+                        var has=pl.classList.contains('spl-classic');
+                        if(want===has) return;
+                        var tr=pl.querySelector('.spl-transport'),r2=pl.querySelector('.spl-row2');
+                        if(!tr) return;
+                        if(want){
+                            var lk=splClsMark('spl-liked'),sh=splClsMark('spl-shuffle'),rp=splClsMark('spl-repeat');
+                            if(lk) tr.insertBefore(lk,tr.firstChild);
+                            if(sh) tr.appendChild(sh);
+                            if(rp&&r2) r2.insertBefore(rp,r2.firstChild);
+                            pl.classList.add('spl-classic');
+                            splCtxShow();
+                        } else {
+                            pl.classList.remove('spl-classic');
+                            splClsBack('spl-liked');splClsBack('spl-shuffle');splClsBack('spl-repeat');
+                        }
+                    }
+
+                    /* Where playback was started from, remembered when a play control is tapped on a page. */
+                    function splCtxFromPage(){
+                        var p=location.pathname||'',type=null,name='';
+                        var h=document.querySelector('main h1, [data-testid="entityTitle"] h1, h1');
+                        if(h) name=(h.textContent||'').trim();
+                        if(/^\/collection\/tracks/.test(p)){ type='Your Library'; name='Liked Songs'; }
+                        else if(/^\/collection\/your-episodes/.test(p)){ type='Your Library'; name='Your Episodes'; }
+                        else if(/^\/playlist\//.test(p)) type='playlist';
+                        else if(/^\/album\//.test(p)) type='album';
+                        else if(/^\/artist\//.test(p)) type='artist';
+                        else if(/^\/show\//.test(p)) type='podcast';
+                        else if(/^\/search/.test(p)){ type='search'; name=''; }
+                        if(!type) return null;
+                        return {type:type,name:name};
+                    }
+                    function splCtxShow(){
+                        var f=document.getElementById('spl-np-from'),c=document.getElementById('spl-np-ctx');
+                        if(!f||!c) return;
+                        var x=window.__splCtx;
+                        if(x&&pl.classList.contains('spl-classic')){ f.textContent='Playing from '+x.type; c.textContent=x.name||''; }
+                        else { f.textContent='Now playing'; c.textContent=''; }
+                    }
+                    try{ var spCtx=JSON.parse(localStorage.getItem('splCtx')||'null'); if(spCtx&&spCtx.type) window.__splCtx=spCtx; }catch(e){}
+                    document.addEventListener('click',function(e){
+                        try{
+                            var t=e.target;
+                            if(!t||!t.closest||pl.contains(t)) return;
+                            if(!(t.closest('[data-testid="play-button"]')||t.closest('[data-testid="tracklist-row"]')||t.closest('[role="row"]'))) return;
+                            var x=splCtxFromPage();
+                            if(!x) return;
+                            window.__splCtx=x;
+                            try{ localStorage.setItem('splCtx',JSON.stringify(x)); }catch(e2){}
+                            splCtxShow();
+                        }catch(e){}
+                    },true);
+                    window.addEventListener('resize',splClassicApply);
+                    try{ new MutationObserver(splClassicApply).observe(pl,{attributes:true,attributeFilter:['class']}); }catch(e){}
+                    splClassicApply();
                     window.splUpdate=function(){ if(window.__splBusy) return;
                         var ci=document.getElementById('spl-cover-img');
                         var tk=document.getElementById('spl-track');
