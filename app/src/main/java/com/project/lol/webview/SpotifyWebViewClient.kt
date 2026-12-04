@@ -79,11 +79,24 @@ class SpotifyWebViewClient(
             return
         }
 
-        Logger.s(TAG, "logged in, injecting player control in 500ms")
+        if (elapsed < 0) {
+            // Same-document navigation (no page start): the page keeps its scripts, so
+            // injecting again would start every loop and listener a second time.
+            view.evaluateJavascript("!!window.__splInjectedDoc") { already ->
+                if (already == "true") {
+                    Logger.d(TAG, "same-document finish, already injected: $url")
+                } else {
+                    Logger.s(TAG, "logged in, injecting player control in 500ms")
+                    Handler(Looper.getMainLooper()).postDelayed({ injectPlayerControl(view) }, 500)
+                }
+            }
+        } else {
+            Logger.s(TAG, "logged in, injecting player control in 500ms")
 
-        Handler(Looper.getMainLooper()).postDelayed({
-            injectPlayerControl(view)
-        }, 500)
+            Handler(Looper.getMainLooper()).postDelayed({
+                injectPlayerControl(view)
+            }, 500)
+        }
 
         view.evaluateJavascript(LogoutCheck.CONTENT) { result ->
             Logger.d(TAG, "logout check: $result")
@@ -361,6 +374,7 @@ class SpotifyWebViewClient(
         )
 
         val js = buildString {
+            append("window.__splInjectedDoc=true;\n")
             append("window.autoPlayMode='$autoPlayMode';\n")
             append("window.closeNpPref=$closeNowPlay;\n")
             append("window.__splTakeControl=$takeControl;\n")
