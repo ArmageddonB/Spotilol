@@ -774,19 +774,51 @@ object SpotilolPlayer {
                     try{ new MutationObserver(splClassicApply).observe(pl,{attributes:true,attributeFilter:['class']}); }catch(e){}
                     splClassicApply();
                     
-                    /* Swipe the player sideways: right = next song, left = previous song.
-                       Buttons, the seek bar and the volume bar are left out. */
-                    var splSw=null;
+                    /* Swipe the player sideways: left = next song, right = previous song.
+                       In full screen the cover follows the finger, slides out, and the next
+                       cover slides in from the other side. Buttons, the seek bar and the
+                       volume bar are left out. */
+                    var splSw=null,splFlowTok=0;
+                    function splSwImg(){ return document.getElementById('spl-cover-img'); }
                     function splSwCover(x,anim){
-                        var im=document.getElementById('spl-cover-img');
+                        var im=splSwImg();
                         if(!im) return;
-                        im.style.transition=anim?'transform .2s ease-out':'none';
+                        im.style.transition=anim?'transform .22s ease-out, opacity .22s ease-out':'none';
                         im.style.transform=x?('translateX('+x+'px)'):'';
+                        if(!x) im.style.opacity='';
+                    }
+                    function splSwFlow(next){
+                        var im=splSwImg();
+                        if(!im){ return; }
+                        var tok=++splFlowTok;
+                        var vw=window.innerWidth||400, out=next?-vw:vw;
+                        var oldSrc=im.getAttribute('src')||'';
+                        im.style.transition='transform .2s ease-in, opacity .2s ease-in';
+                        im.style.transform='translateX('+out+'px)';
+                        im.style.opacity='0';
+                        var t0=Date.now();
+                        function slideIn(){
+                            if(tok!==splFlowTok) return;
+                            im.style.transition='none';
+                            im.style.transform='translateX('+(-out)+'px)';
+                            im.style.opacity='0';
+                            void im.offsetWidth;
+                            im.style.transition='transform .32s cubic-bezier(.2,.8,.2,1), opacity .25s ease-out';
+                            im.style.transform='';
+                            im.style.opacity='';
+                        }
+                        function waitNew(){
+                            if(tok!==splFlowTok) return;
+                            var cur=im.getAttribute('src')||'';
+                            var changed=cur&&cur!==oldSrc&&im.complete&&im.naturalWidth>0;
+                            if(changed||Date.now()-t0>1600) slideIn(); else setTimeout(waitNew,50);
+                        }
+                        setTimeout(waitNew,210);
                     }
                     pl.addEventListener('touchstart',function(e){
                         if(e.touches.length!==1||splLpExcluded(e.target)||(e.target.closest&&e.target.closest('#spl-speed-sheet'))){ splSw=null; return; }
                         var t=e.touches[0];
-                        splSw={sx:t.clientX,sy:t.clientY,t0:Date.now(),dx:0,dy:0,off:false};
+                        splSw={sx:t.clientX,sy:t.clientY,t0:Date.now(),dx:0,dy:0,off:false,h:false};
                     },{passive:true});
                     pl.addEventListener('touchmove',function(e){
                         if(!splSw) return;
@@ -794,20 +826,28 @@ object SpotilolPlayer {
                         var t=e.touches[0];
                         splSw.dx=t.clientX-splSw.sx; splSw.dy=t.clientY-splSw.sy;
                         if(splLp&&splLp.active) splSw.off=true;
-                        if(!splSw.off&&Math.abs(splSw.dx)>12&&Math.abs(splSw.dx)>Math.abs(splSw.dy)*1.5){
-                            splSwCover(Math.max(-90,Math.min(90,splSw.dx*.5)),false);
+                        if(!splSw.off&&(splSw.h||(Math.abs(splSw.dx)>12&&Math.abs(splSw.dx)>Math.abs(splSw.dy)*1.5))){
+                            splSw.h=true;
+                            if(pl.classList.contains('spl-full')){
+                                var im=splSwImg();
+                                splSwCover(splSw.dx,false);
+                                if(im) im.style.opacity=String(Math.max(.35,1-Math.abs(splSw.dx)/((window.innerWidth||400)*1.1)));
+                            } else {
+                                splSwCover(Math.max(-90,Math.min(90,splSw.dx*.5)),false);
+                            }
                         }
                     },{passive:true});
                     function splSwEnd(){
                         var w=splSw; splSw=null;
-                        splSwCover(0,true);
-                        if(!w||w.off) return;
-                        if(Math.abs(w.dx)<60||Math.abs(w.dx)<Math.abs(w.dy)*1.5||Date.now()-w.t0>900) return;
+                        var ok=w&&!w.off&&Math.abs(w.dx)>=60&&Math.abs(w.dx)>=Math.abs(w.dy)*1.5&&Date.now()-w.t0<=900;
+                        if(!ok){ splSwCover(0,true); return; }
+                        var next=w.dx<0;
                         splSuppressClick=true; splLastDragEnd=Date.now();
                         setTimeout(function(){ splSuppressClick=false; },400);
                         try{ if(navigator.vibrate) navigator.vibrate(12); }catch(e){}
+                        if(pl.classList.contains('spl-full')) splSwFlow(next); else splSwCover(0,true);
                         try{
-                            if(w.dx>0){ if(typeof window.actSkipForward==='function') window.actSkipForward(); }
+                            if(next){ if(typeof window.actSkipForward==='function') window.actSkipForward(); }
                             else { if(typeof window.actSkipBack==='function') window.actSkipBack(); }
                         }catch(e){}
                     }
