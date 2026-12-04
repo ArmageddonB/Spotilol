@@ -793,6 +793,12 @@ object SpotilolPlayer {
                         var tok=++splFlowTok;
                         var vw=window.innerWidth||400, out=next?-vw:vw;
                         var oldSrc=im.getAttribute('src')||'';
+                        /* Cover known in advance from Spotify's queue: show it right away. */
+                        var q=window.__splQueue, pre=null;
+                        if(q&&Date.now()-q.at<30*60*1000){
+                            if(next) pre=q.next;
+                            else pre=(typeof position==='number'&&position>3000)?(q.cur||oldSrc):q.prev;
+                        }
                         im.style.transition='transform .2s ease-in, opacity .2s ease-in';
                         im.style.transform='translateX('+out+'px)';
                         im.style.opacity='0';
@@ -813,7 +819,15 @@ object SpotilolPlayer {
                             var changed=cur&&cur!==oldSrc&&im.complete&&im.naturalWidth>0;
                             if(changed||Date.now()-t0>1600) slideIn(); else setTimeout(waitNew,50);
                         }
-                        setTimeout(waitNew,210);
+                        if(pre){
+                            setTimeout(function(){
+                                if(tok!==splFlowTok) return;
+                                if(pre!==oldSrc) im.src=pre;
+                                slideIn();
+                            },200);
+                        } else {
+                            setTimeout(waitNew,210);
+                        }
                     }
                     pl.addEventListener('touchstart',function(e){
                         if(e.touches.length!==1||splLpExcluded(e.target)||(e.target.closest&&e.target.closest('#spl-speed-sheet'))){ splSw=null; return; }

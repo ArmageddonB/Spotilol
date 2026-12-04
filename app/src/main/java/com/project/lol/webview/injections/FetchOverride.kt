@@ -4,6 +4,37 @@ object FetchOverride {
     const val CONTENT = """
             (function(){
                 if(window.oriFetch) return;
+                /* Reads the next/previous covers from the player's state machine so the
+                   full-screen swipe can show them at once; preloads them. */
+                window.splQueueFromState = function(j){
+                    var sm = j && j.state_machine;
+                    if(!sm || !sm.tracks || !sm.states) return;
+                    function img(u){ if(!u) return null; u = String(u); var m = u.match(/^spotify:image:([0-9a-f]+)$/i); return m ? 'https://i.scdn.co/image/' + m[1] : (/^https?:/.test(u) ? u : null); }
+                    function cov(tr){
+                        var md = (tr && tr.metadata) || {}, best = null, bw = -1, ims = md.images || [];
+                        for(var i = 0; i < ims.length; i++){ var w = ims[i].width || ims[i].height || 0; if(w > bw){ bw = w; best = ims[i]; } }
+                        return img((best && best.url) || md.image_url || md.image_large_url || null);
+                    }
+                    function name(tr){ return (tr && tr.metadata && tr.metadata.name) || ''; }
+                    var ref = j.updated_state_ref || sm.updated_state_ref || null;
+                    var idx = (ref && typeof ref.state_index === 'number') ? ref.state_index : null;
+                    var st = (idx != null) ? sm.states[idx] : null;
+                    function via(tn){
+                        var tr = st && st.transitions && st.transitions[tn];
+                        var r = tr && tr.state_ref;
+                        var s2 = (r && typeof r.state_index === 'number') ? sm.states[r.state_index] : null;
+                        return (s2 && typeof s2.track === 'number') ? sm.tracks[s2.track] : null;
+                    }
+                    var cur = (st && typeof st.track === 'number') ? sm.tracks[st.track] : null;
+                    var nx = via('skip_next') || via('advance'), pv = via('skip_prev');
+                    var q = { cur: cov(cur), next: cov(nx), prev: cov(pv), nextName: name(nx), prevName: name(pv), at: Date.now() };
+                    window.__splQueue = q;
+                    [q.next, q.prev].forEach(function(u){ if(u){ try{ var im = new Image(); im.src = u; }catch(e){} } });
+                    if(window.__splQueueLogged !== (q.nextName + '|' + q.prevName)){
+                        window.__splQueueLogged = q.nextName + '|' + q.prevName;
+                        try { AndBridge.dbg('s', '[queue] states=' + sm.states.length + ' idx=' + idx + ' next="' + q.nextName + '" ' + (q.next ? 'cover' : 'no cover') + ' prev="' + q.prevName + '" ' + (q.prev ? 'cover' : 'no cover')); } catch(e){}
+                    }
+                };
                 window.splOpHashes = window.splOpHashes || {};
                 window.__splLocalDevId = window.__splLocalDevId || null;
                 window.__splActiveDevId = window.__splActiveDevId || null;
@@ -97,6 +128,11 @@ object FetchOverride {
                                 if(j && j.data && j.data.trackUnion) j.data.trackUnion.canvas = null;
                                 return new Response(JSON.stringify(j), {status: resp.status, statusText: resp.statusText, headers: resp.headers});
                             }).catch(function(){ return resp; });
+                        });
+                    }
+                    if(url && url.indexOf && url.indexOf('/track-playback/v1/devices/') !== -1) {
+                        p.then(function(resp){
+                            try { resp.clone().text().then(function(t){ try { window.splQueueFromState(JSON.parse(t)); } catch(e){} }); } catch(e){}
                         });
                     }
                     if(url && url.indexOf && url.indexOf('/metadata/4/track/') !== -1) {
