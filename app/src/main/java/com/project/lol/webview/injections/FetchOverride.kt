@@ -8,7 +8,13 @@ object FetchOverride {
                    full-screen swipe can show them at once; preloads them. */
                 window.splQueueFromState = function(j){
                     var sm = j && j.state_machine;
-                    if(!sm || !sm.tracks || !sm.states) return;
+                    if(!sm || !sm.tracks || !sm.states){
+                        if(!window.__splQueueShape && j && typeof j === 'object'){
+                            window.__splQueueShape = true;
+                            try { AndBridge.dbg('w', '[queue] unexpected state keys: ' + Object.keys(j).join(',') + (sm ? ' / sm: ' + Object.keys(sm).join(',') : '')); } catch(e){}
+                        }
+                        return;
+                    }
                     function img(u){ if(!u) return null; u = String(u); var m = u.match(/^spotify:image:([0-9a-f]+)$/i); return m ? 'https://i.scdn.co/image/' + m[1] : (/^https?:/.test(u) ? u : null); }
                     function cov(tr){
                         var md = (tr && tr.metadata) || {}, best = null, bw = -1, ims = md.images || [];
@@ -29,6 +35,13 @@ object FetchOverride {
                     var nx = via('skip_next') || via('advance'), pv = via('skip_prev');
                     var q = { cur: cov(cur), next: cov(nx), prev: cov(pv), nextName: name(nx), prevName: name(pv), at: Date.now() };
                     window.__splQueue = q;
+                    if(!q.next && !q.prev && !window.__splQueueMd){
+                        window.__splQueueMd = true;
+                        try {
+                            var t0 = sm.tracks[0] || {}, md0 = t0.metadata || {};
+                            AndBridge.dbg('w', '[queue] no covers; ref=' + JSON.stringify(ref) + ' state0=' + JSON.stringify(sm.states[0] || {}).slice(0, 300) + ' track keys=' + Object.keys(t0).join(',') + ' metadata keys=' + Object.keys(md0).join(','));
+                        } catch(e){}
+                    }
                     [q.next, q.prev].forEach(function(u){ if(u){ try{ var im = new Image(); im.src = u; }catch(e){} } });
                     if(window.__splQueueLogged !== (q.nextName + '|' + q.prevName)){
                         window.__splQueueLogged = q.nextName + '|' + q.prevName;
@@ -109,7 +122,13 @@ object FetchOverride {
                         } catch(e){}
                     }
                     if(url && url.indexOf && (url.indexOf('connect-state') !== -1 || url.indexOf('melody/v1/msg') !== -1 || url.indexOf('/track-playback/') !== -1) && window.mngFetch) {
-                        return window.mngFetch(input, init);
+                        var mp = window.mngFetch(input, init);
+                        if(url.indexOf('/track-playback/v1/devices/') !== -1) {
+                            mp.then(function(resp){
+                                try { resp.text().then(function(t){ try { window.splQueueFromState(JSON.parse(t)); } catch(e){} }); } catch(e){}
+                            }).catch(function(){});
+                        }
+                        return mp;
                     }
                     if(window.ffDone && url && url.indexOf && url.indexOf('/track-playback/') !== -1 && method === 'PUT' && init && init.body && !window.__splRemoteActive()) {
                         try {
