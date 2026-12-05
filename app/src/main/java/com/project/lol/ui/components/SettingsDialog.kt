@@ -229,11 +229,6 @@ private fun SettingsDialogHeader(onClose: () -> Unit) {
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
-                Text(
-                    text = stringResource(R.string.settings_dialog_version, versionName, BuildInfo.id),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
             IconButton(onClick = onClose) {
                 Icon(

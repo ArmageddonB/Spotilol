@@ -597,12 +597,6 @@ fun OfflineScreen(
                                     text = stringResource(R.string.offline_app_name),
                                     fontWeight = FontWeight.Bold
                                 )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(R.string.offline_version, versionName, BuildInfo.id),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
                             }
                         },
                         navigationIcon = {

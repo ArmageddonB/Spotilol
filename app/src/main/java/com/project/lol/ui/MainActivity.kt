@@ -385,12 +385,6 @@ class MainActivity : ComponentActivity(), WebViewHost.UiHost {
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold
                                         )
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(
-                                            text = stringResource(R.string.main_version_label, versionName, BuildInfo.id),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
                                     }
                                 },
                                 navigationIcon = {

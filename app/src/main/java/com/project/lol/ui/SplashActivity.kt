@@ -265,12 +265,6 @@ private fun LoadingScreen() {
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White
             )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.splash_version_label, BuildConfig.VERSION_NAME, BuildInfo.id),
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.35f)
-            )
         }
     }
 }
