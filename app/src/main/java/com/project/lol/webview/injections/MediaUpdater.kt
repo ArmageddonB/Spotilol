@@ -310,11 +310,24 @@ object MediaUpdater {
                 lastPos = position;
                 if(restart) lastState = null;
 
+                /* After a skip the progress bar (length) changes before the title does.
+                   Hold such a status for up to 1.5 s so the car never shows the old title
+                   with the new length. */
+                var ls = window.__splLastSent;
+                if(ls && track && track === ls.track && duration && ls.duration && Math.abs(duration - ls.duration) > 1500
+                        && typeof position === 'number' && position < 4000){
+                    var nowH = Date.now();
+                    if(!window.__splDurHoldAt) window.__splDurHoldAt = nowH;
+                    if(nowH - window.__splDurHoldAt < 1500){ AndBridge.recMediaPosition(position); return; }
+                }
+                window.__splDurHoldAt = 0;
+
                 var currState=track+'|'+artist+'|'+playing+'|'+repmode+'|'+isfav+'|'+shuffle+'|'+album+'|'+duration+'|'+coverOut;
                 if(currState!==lastState) {
                     lastState=currState;
                     var values={artist:artist,track:track,album:album,playing:playing,repeat:repmode,fav:isfav,shuffle:shuffle,duration:duration,position:position,cover:coverOut};
                     AndBridge.recMediaStatus(JSON.stringify(values));
+                    window.__splLastSent = { track: track, duration: duration };
                 } else {
                     AndBridge.recMediaPosition(position);
                 }

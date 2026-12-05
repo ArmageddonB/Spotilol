@@ -22,24 +22,41 @@ object FetchOverride {
                         return img((best && best.url) || md.image_url || md.image_large_url || null);
                     }
                     function name(tr){ return (tr && tr.metadata && tr.metadata.name) || ''; }
-                    var ref = j.updated_state_ref || sm.updated_state_ref || null;
-                    var idx = (ref && typeof ref.state_index === 'number') ? ref.state_index : null;
+                    if(!sm.states.length || !sm.tracks.length) return;
+                    function sidx(r){
+                        if(typeof r === 'number') return r;
+                        if(!r || typeof r !== 'object') return null;
+                        if(typeof r.state_index === 'number') return r.state_index;
+                        if(r.state_ref) return sidx(r.state_ref);
+                        if(typeof r.state_id === 'string'){ for(var k = 0; k < sm.states.length; k++){ if(sm.states[k] && sm.states[k].state_id === r.state_id) return k; } }
+                        return null;
+                    }
+                    var ref = j.updated_state_ref || sm.updated_state_ref || j.state_ref || null;
+                    var idx = sidx(ref);
+                    if(idx == null || !sm.states[idx]){
+                        /* No pointer to the current state: find it by the playing title. */
+                        var tl = (typeof track === 'string') ? track.trim().toLowerCase() : '';
+                        for(var si = 0; si < sm.states.length && idx == null && tl; si++){
+                            var stc = sm.states[si], trc = stc && sm.tracks[stc.track];
+                            if(name(trc).trim().toLowerCase() === tl) idx = si;
+                        }
+                    }
                     var st = (idx != null) ? sm.states[idx] : null;
                     function via(tn){
                         var tr = st && st.transitions && st.transitions[tn];
-                        var r = tr && tr.state_ref;
-                        var s2 = (r && typeof r.state_index === 'number') ? sm.states[r.state_index] : null;
+                        var i2 = sidx(tr);
+                        var s2 = (i2 != null) ? sm.states[i2] : null;
                         return (s2 && typeof s2.track === 'number') ? sm.tracks[s2.track] : null;
                     }
                     var cur = (st && typeof st.track === 'number') ? sm.tracks[st.track] : null;
                     var nx = via('skip_next') || via('advance'), pv = via('skip_prev');
                     var q = { cur: cov(cur), next: cov(nx), prev: cov(pv), nextName: name(nx), prevName: name(pv), at: Date.now() };
                     window.__splQueue = q;
-                    if(!q.next && !q.prev && !window.__splQueueMd){
+                    if(!q.next && !q.prev && !window.__splQueueMd && sm.states.length > 1){
                         window.__splQueueMd = true;
                         try {
                             var t0 = sm.tracks[0] || {}, md0 = t0.metadata || {};
-                            AndBridge.dbg('w', '[queue] no covers; ref=' + JSON.stringify(ref) + ' state0=' + JSON.stringify(sm.states[0] || {}).slice(0, 300) + ' track keys=' + Object.keys(t0).join(',') + ' metadata keys=' + Object.keys(md0).join(','));
+                            AndBridge.dbg('w', '[queue] no covers; keys=' + Object.keys(j).join(',') + ' sm=' + Object.keys(sm).join(',') + ' ref=' + JSON.stringify(ref) + ' idx=' + idx + ' state=' + JSON.stringify(st || sm.states[0] || {}).slice(0, 400) + ' track keys=' + Object.keys(t0).join(',') + ' metadata=' + JSON.stringify(md0).slice(0, 400));
                         } catch(e){}
                     }
                     [q.next, q.prev].forEach(function(u){ if(u){ try{ var im = new Image(); im.src = u; }catch(e){} } });
