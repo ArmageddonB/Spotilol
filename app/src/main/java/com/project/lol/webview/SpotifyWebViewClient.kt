@@ -33,6 +33,23 @@ class SpotifyWebViewClient(
     private val onWebViewError: ((errorCode: Int, description: String) -> Unit)? = null
 ) : WebViewClient() {
 
+    // Audio files already checked and found to be music (not an ad). Spotify
+    // loads a song in many small pieces from the same file; only the first
+    // piece needs the ad check, the rest go straight to the WebView. An ad is
+    // always a different file, so it still gets its own check.
+    private val checkedMusicFiles = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<String, Boolean>(64, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean =
+                size > 300
+        }
+    )
+
+    private fun audioFileKey(url: String): String? {
+        val path = url.substringBefore('?').substringBefore('#')
+        val i = path.indexOf("/audio/")
+        return if (i >= 0) path.substring(i) else null
+    }
+
     private var currentWebView: WebView? = null
     private var prefsListener: android.content.SharedPreferences.OnSharedPreferenceChangeListener? = null
     private var boundPrefs: android.content.SharedPreferences? = null
@@ -286,6 +303,8 @@ class SpotifyWebViewClient(
         // Everything else goes straight to the WebView, which would otherwise fetch
         // it a second time after this blocking request returns null.
         if (!isAdAudioUrl(url) && !isGoogleAuthUrl(url)) return null
+        val audioKey = if (isAdAudioUrl(url)) audioFileKey(url) else null
+        if (audioKey != null && checkedMusicFiles[audioKey] == true) return null
         try {
             val conn = URL(url).openConnection() as HttpURLConnection
             try {
@@ -328,6 +347,10 @@ class SpotifyWebViewClient(
                     view.post { view.evaluateJavascript("AndBridge.deferMessage('adblock')", null) }
                     val silent = view.context.assets?.open("silent.mp3") ?: return null
                     return WebResourceResponse("audio/mpeg", null, silent)
+                }
+                if (audioKey != null && conn.responseCode in 200..299) {
+                    checkedMusicFiles[audioKey] = true
+                    Logger.d(TAG, "audio check: ${audioKey.take(48)} type=$contentType -> music, later pieces skip the check")
                 }
             } finally {
                 conn.disconnect()

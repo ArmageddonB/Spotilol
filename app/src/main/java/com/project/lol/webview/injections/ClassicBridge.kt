@@ -3,6 +3,34 @@ package com.project.lol.webview.injections
 object ClassicBridge {
     const val CONTENT = """
         (function(){
+            window.__splNfCb = window.__splNfCb || {};
+            window.__splNfSeq = window.__splNfSeq || 0;
+            window.__splNfDone = function(id, raw){
+                var cb = window.__splNfCb[id];
+                if(cb){ delete window.__splNfCb[id]; cb(raw); }
+            };
+            window.splNativeCall = function(url, payload){
+                if(typeof AndBridge.nFetchAsync !== 'function'){
+                    return Promise.resolve(AndBridge.nFetch(url, payload));
+                }
+                return new Promise(function(resolve){
+                    var id = 'n' + (++window.__splNfSeq);
+                    var guard = setTimeout(function(){
+                        if(window.__splNfCb[id]){
+                            delete window.__splNfCb[id];
+                            resolve(JSON.stringify({status: 0, body: 'native fetch timeout', headers: {}}));
+                        }
+                    }, 30000);
+                    window.__splNfCb[id] = function(raw){ clearTimeout(guard); resolve(raw); };
+                    try {
+                        AndBridge.nFetchAsync(id, url, payload);
+                    } catch(e){
+                        clearTimeout(guard);
+                        delete window.__splNfCb[id];
+                        resolve(AndBridge.nFetch(url, payload));
+                    }
+                });
+            };
             window.mngFetch = async function(url, opts){
                 var o = opts || {};
                 var h = o.headers || {};
@@ -22,7 +50,7 @@ object ClassicBridge {
                 if(o.body) {
                     body = (typeof o.body === 'string') ? o.body : JSON.stringify(o.body);
                 }
-                var raw = await AndBridge.nFetch(url, JSON.stringify({
+                var raw = await window.splNativeCall(url, JSON.stringify({
                     method: o.method || 'GET',
                     headers: headers,
                     body: body

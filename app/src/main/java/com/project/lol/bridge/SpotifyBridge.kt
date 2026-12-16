@@ -17,6 +17,10 @@ import java.util.Locale
 import com.project.lol.offline.DownloadManager
 import com.project.lol.spicy.SpicyLyricsClient
 import com.project.lol.util.Logger
+import com.project.lol.webview.WebViewHost
+import android.os.Handler
+import android.os.Looper
+import java.util.concurrent.Executors
 
 class SpotifyBridge(activityRef: WeakReference<Activity>) {
 
@@ -35,6 +39,13 @@ class SpotifyBridge(activityRef: WeakReference<Activity>) {
 
         private const val TAG = "bridge"
         private const val CALL = "bridge.call"
+
+        // Background threads for nFetchAsync, so a slow Spotify server never
+        // freezes the web player's JavaScript while it waits for an answer.
+        private val nFetchPool = Executors.newFixedThreadPool(4) { r ->
+            Thread(r, "nFetch").apply { isDaemon = true }
+        }
+        private val mainHandler = Handler(Looper.getMainLooper())
     }
 
     private var activityRef = activityRef
@@ -304,6 +315,28 @@ class SpotifyBridge(activityRef: WeakReference<Activity>) {
         DownloadManager.cancelAll()
     }
 
+    /**
+     * Non-blocking variant of [nFetch]: returns at once and hands the result
+     * back later through window.__splNfDone(id, raw). The page keeps running
+     * (and keeps feeding audio) while the request is in flight.
+     */
+    @Suppress("unused")
+    @JavascriptInterface
+    fun nFetchAsync(id: String, url: String, optsJson: String?) {
+        nFetchPool.execute {
+            val result = nFetch(url, optsJson)
+            val js = "window.__splNfDone&&window.__splNfDone(" +
+                JSONObject.quote(id) + "," + JSONObject.quote(result) + ");"
+            mainHandler.post {
+                try {
+                    WebViewHost.webView?.evaluateJavascript(js, null)
+                } catch (e: Exception) {
+                    Logger.e(TAG, "nFetchAsync delivery failed", e)
+                }
+            }
+        }
+    }
+
     @Suppress("unused")
     @JavascriptInterface
     fun nFetch(url: String, optsJson: String?): String {
@@ -320,6 +353,7 @@ class SpotifyBridge(activityRef: WeakReference<Activity>) {
         }
 
         var conn: HttpURLConnection? = null
+        val startedAt = System.currentTimeMillis()
         return try {
             val opts = if (optsJson.isNullOrBlank()) JSONObject() else JSONObject(optsJson)
             val method = opts.optString("method", "GET")
@@ -368,7 +402,7 @@ class SpotifyBridge(activityRef: WeakReference<Activity>) {
 
             val stream = if (code >= 400) conn.errorStream else conn.inputStream
             val responseBody = stream?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
-            Logger.d(TAG, "nFetch <- $code ${responseBody.length} bytes ${url.take(100)}")
+            Logger.d(TAG, "nFetch <- $code ${responseBody.length} bytes ${System.currentTimeMillis() - startedAt}ms ${url.take(100)}")
 
             val responseHeaders = JSONObject()
             headerFields.forEach { (key, values) ->
@@ -380,7 +414,7 @@ class SpotifyBridge(activityRef: WeakReference<Activity>) {
                 put("headers", responseHeaders)
             }.toString()
         } catch (e: Exception) {
-            Logger.e(TAG, "nFetch failed ${url.take(140)}", e)
+            Logger.e(TAG, "nFetch failed after ${System.currentTimeMillis() - startedAt}ms ${url.take(140)}", e)
             errorResult(e)
         } finally {
             try { conn?.disconnect() } catch (_: Exception) {}
