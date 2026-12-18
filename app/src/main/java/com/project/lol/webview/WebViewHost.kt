@@ -92,7 +92,7 @@ object WebViewHost {
         )
         val client = SpotifyWebViewClient(
             onPlayerReady = { ready -> uiHost?.onPlayerReady(ready) },
-            onLoginRequired = { view.loadUrl(LOGIN_URL) },
+            onLoginRequired = { LoginUa.applyFor(view, LOGIN_URL); view.loadUrl(LOGIN_URL) },
             onRenderProcessGone = { onRendererGone() },
             onWebViewError = { code, description -> uiHost?.onWebViewError(code, description) }
         )
@@ -104,6 +104,7 @@ object WebViewHost {
             .getBoolean("LoggedIn", false)
         val target = if (loggedIn) PLAYER_URL else LOGIN_URL
         Logger.i(TAG, "webview created: target=$target")
+        LoginUa.applyFor(view, target)
         view.loadUrl(target)
         return view
     }

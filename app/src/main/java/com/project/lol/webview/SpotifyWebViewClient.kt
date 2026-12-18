@@ -126,7 +126,25 @@ class SpotifyWebViewClient(
         }
     }
 
+    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+        val target = request.url?.toString()
+        if (request.isForMainFrame && request.method.equals("GET", ignoreCase = true) &&
+            target != null && LoginUa.applyFor(view, target)
+        ) {
+            view.loadUrl(target)
+            return true
+        }
+        return super.shouldOverrideUrlLoading(view, request)
+    }
+
     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+        // Safety net for navigations that bypass shouldOverrideUrlLoading
+        // (loadUrl, back/forward, reload): restart with the right identity.
+        if (view != null && url != null && LoginUa.applyFor(view, url)) {
+            view.stopLoading()
+            view.loadUrl(url)
+            return
+        }
         super.onPageStarted(view, url, favicon)
         pageStartedAt = System.currentTimeMillis()
         val prefs = view?.context?.getSharedPreferences("spotilol_prefs", 0)
