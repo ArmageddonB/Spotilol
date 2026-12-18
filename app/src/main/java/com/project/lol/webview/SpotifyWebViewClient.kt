@@ -136,11 +136,12 @@ class SpotifyWebViewClient(
         val hideEmptyPlayer = prefs?.getBoolean("HideEmptyPlayer", false) ?: false
         val playlistSort = prefs?.getBoolean("PlaylistSortEnabled", true) ?: true
         val showScrollbar = prefs?.getBoolean("ShowScrollbar", true) ?: true
+        val audioOnly = !(prefs?.getBoolean("WebVideos", true) ?: true)
 
         Logger.i(
             TAG,
             "page started: $url powerSave=$powerSave blockSW=$blockSW " +
-                "hideEmpty=$hideEmptyPlayer playlistSort=$playlistSort scrollbar=$showScrollbar"
+                "hideEmpty=$hideEmptyPlayer playlistSort=$playlistSort scrollbar=$showScrollbar audioOnly=$audioOnly"
         )
 
         AdIdStore.clear()
@@ -187,6 +188,7 @@ class SpotifyWebViewClient(
         val parts = buildList {
             add("window.__splShowScrollbar=$showScrollbar;")
             add("window.__splPowerSavePref=$powerSave;")
+            add("window.__splAudioOnly=${!prefs.getBoolean("WebVideos", true)};")
             add("window.__splHideEmpty=$hideEmptyPlayer;")
             add("window.__splPlaylistSortEnabled=$playlistSort;")
             add(if (isGoogle) GoogleSpoof.CONTENT else BrowserSpoof.CONTENT)
@@ -528,7 +530,7 @@ class SpotifyWebViewClient(
                 "WebCanvas", "WebVideos" -> {
                     val c = prefs.getBoolean("WebCanvas", true)
                     val v = prefs.getBoolean("WebVideos", true)
-                    wv.evaluateJavascript("window.__splWebPrefs=[$c,$v]; if(window.splSyncWebPrefs) window.splSyncWebPrefs($c,$v,true);", null)
+                    wv.evaluateJavascript("window.__splWebPrefs=[$c,$v]; window.__splAudioOnly=${!v}; if(window.splSyncWebPrefs) window.splSyncWebPrefs($c,$v,true);", null)
                 }
                 "PlaylistSortEnabled" -> {
                     val sortOn = prefs.getBoolean("PlaylistSortEnabled", true)

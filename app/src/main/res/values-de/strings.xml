@@ -53,7 +53,7 @@
     <string name="settings_web_canvas">Canvas</string>
     <string name="settings_web_canvas_subtitle">Endlos laufende Videos hinter Songs (Canvas-Einstellung von Spotify)</string>
     <string name="settings_web_videos">Video-Podcasts</string>
-    <string name="settings_web_videos_subtitle">Spotify erlauben, Videos zu Podcast-Episoden wiederzugeben</string>
+    <string name="settings_web_videos_subtitle">Aus: nur Audio, auch bei Musikvideos. Nach dem Ändern die App neu starten.</string>
     <string name="settings_hide_empty_player">Leeren Mini-Player ausblenden</string>
     <string name="settings_hide_empty_player_subtitle">Mini-Player ausblenden, bis ein Titel geladen ist</string>
     <string name="settings_playlist_sort">Playlists nach Spalte sortieren</string>

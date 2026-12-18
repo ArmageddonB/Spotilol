@@ -73,6 +73,48 @@ object FetchOverride {
                         return !!(window.__splLocalDevId && window.__splActiveDevId && window.__splActiveDevId !== window.__splLocalDevId);
                     } catch(e){ return false; }
                 };
+                // Audio-only mode ("Video Podcasts" switched off): register the
+                // player with Spotify as a device that can't play video, so
+                // Spotify serves the audio version of video podcasts and
+                // music videos instead of switching back to video.
+                window.splAudioOnlyBody = function(body){
+                    try {
+                        var j = JSON.parse(body);
+                        var caps = j && j.device && j.device.capabilities;
+                        if(!caps){
+                            if(!window.__splAoWarned){
+                                window.__splAoWarned = true;
+                                try { AndBridge.dbg('w', '[audio-only] no capabilities in device registration; keys=' + Object.keys(j || {}).join(',')); } catch(e){}
+                            }
+                            return body;
+                        }
+                        var before = caps.video_playback;
+                        caps.video_playback = false;
+                        var removed = [];
+                        if(Array.isArray(caps.manifest_formats)){
+                            caps.manifest_formats = caps.manifest_formats.filter(function(f){
+                                var isVideo = /video/i.test(String(f));
+                                if(isVideo) removed.push(f);
+                                return !isVideo;
+                            });
+                        }
+                        try { AndBridge.dbg('s', '[audio-only] device registered without video: video_playback ' + before + ' -> false, removed formats: ' + (removed.join(',') || 'none')); } catch(e){}
+                        return JSON.stringify(j);
+                    } catch(e){ return body; }
+                };
+                window.splAudioOnlyUrl = function(u){
+                    if(u.indexOf('manifestFileFormat=') === -1) return u;
+                    var qi = u.indexOf('?');
+                    if(qi === -1) return u;
+                    var parts = u.slice(qi + 1).split('&');
+                    var kept = parts.filter(function(p){ return !(p.indexOf('manifestFileFormat=') === 0 && /video/i.test(p)); });
+                    if(kept.length === parts.length) return u;
+                    if(!window.__splAoUrlLogged){
+                        window.__splAoUrlLogged = true;
+                        try { AndBridge.dbg('s', '[audio-only] media request: dropped ' + (parts.length - kept.length) + ' video format(s)'); } catch(e){}
+                    }
+                    return u.slice(0, qi + 1) + kept.join('&');
+                };
                 var orig = window.fetch.bind(window);
                 window.oriFetch = orig;
                 window.fetch = function(input, init) {
@@ -94,6 +136,19 @@ object FetchOverride {
                         }
                     }
                     var url = typeof input==='string' ? input : (input ? input.url : '');
+                    if(window.__splAudioOnly && url && url.indexOf) {
+                        if(url.indexOf('/track-playback/v1/devices') !== -1 && url.indexOf('/state') === -1
+                                && init && typeof init.body === 'string' && init.body.indexOf('capabilities') !== -1) {
+                            init = Object.assign({}, init, { body: window.splAudioOnlyBody(init.body) });
+                        }
+                        if(url.indexOf('/track-playback/v1/media/') !== -1) {
+                            var aoUrl = window.splAudioOnlyUrl(url);
+                            if(aoUrl !== url) {
+                                url = aoUrl;
+                                input = (typeof input === 'string') ? aoUrl : new Request(aoUrl, input);
+                            }
+                        }
+                    }
                     if(url && url.indexOf) {
                         var m = url.match(/\/from\/([A-Za-z0-9_-]+)\/to\/([A-Za-z0-9_-]+)/);
                         if(m && m[1]) window.spotDevId = m[1];
